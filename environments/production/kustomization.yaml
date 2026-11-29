@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - 01-ngo-service
+  - 02-donation-service
+  - 03-volunteer-service
+  - ingress
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: solidarytech
+      app.kubernetes.io/managed-by: argocd
+    includeSelectors: false
+    includeTemplates: true

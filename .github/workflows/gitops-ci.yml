@@ -1,0 +1,146 @@
+name: GitOps CI
+
+on:
+  pull_request:
+    branches:
+      - master
+
+  push:
+    branches:
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitops-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: GitOps | Render and Validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.1
+
+      - name: Render production manifests
+        run: |
+          kubectl kustomize environments/production \
+            > /tmp/solidarytech-production.yaml
+
+          test -s /tmp/solidarytech-production.yaml
+
+      - name: Validate production inventory
+        run: |
+          test "$(grep -c '^kind: Namespace$' /tmp/solidarytech-production.yaml)" -eq 1
+          test "$(grep -c '^kind: ConfigMap$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: Service$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: Deployment$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: HorizontalPodAutoscaler$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: Ingress$' /tmp/solidarytech-production.yaml)" -eq 1
+
+      - name: Render ArgoCD applications
+        run: |
+          kubectl kustomize applications \
+            > /tmp/argocd-applications.yaml
+
+          test -s /tmp/argocd-applications.yaml
+          test "$(grep -c '^kind: Application$' /tmp/argocd-applications.yaml)" -eq 4
+
+      - name: Validate ArgoCD application names
+        run: |
+          for app in \
+            external-secrets \
+            ingress-nginx \
+            metrics-server \
+            solidarytech-production
+          do
+            grep -q "name: ${app}" /tmp/argocd-applications.yaml
+          done
+
+      - name: Render ArgoCD bootstrap
+        run: |
+          kubectl kustomize platform/argocd \
+            > /tmp/argocd-bootstrap.yaml
+
+          test -s /tmp/argocd-bootstrap.yaml
+          test "$(grep -c '^kind: Namespace$' /tmp/argocd-bootstrap.yaml)" -eq 1
+          test "$(grep -c '^kind: Application$' /tmp/argocd-bootstrap.yaml)" -eq 1
+
+      - name: Render platform manifests
+        run: |
+          for component in \
+            external-secrets \
+            ingress-nginx \
+            metrics-server
+          do
+            kubectl kustomize "platform/${component}" \
+              > "/tmp/${component}.yaml"
+
+            test -s "/tmp/${component}.yaml"
+          done
+
+  security:
+    name: GitOps | Kubernetes Security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs:
+      - render
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.1
+
+      - name: Render production manifests
+        run: |
+          kubectl kustomize environments/production \
+            > /tmp/solidarytech-production.yaml
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
+            | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y trivy
+          trivy --version
+
+      - name: Scan Kubernetes manifests
+        run: |
+          trivy config \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            /tmp/solidarytech-production.yaml
+
+      - name: Check for hardcoded credentials
+        run: |
+          if grep -RInE \
+            '(password|secret_key|access_key|api_key)[[:space:]]*:[[:space:]]*[^[:space:]#]+' \
+            environments \
+            applications \
+            platform
+          then
+            echo "Potential hardcoded credential detected."
+            exit 1
+          fi
+
+          echo "No hardcoded GitOps credentials detected."
