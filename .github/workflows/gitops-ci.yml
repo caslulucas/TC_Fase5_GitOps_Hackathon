@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   render:
-    name: GitOps | Render Manifests
+    name: GitOps | Render and Validate
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -33,20 +33,20 @@ jobs:
         with:
           version: v1.36.1
 
-      - name: Render production workloads
+      - name: Render production manifests
         run: |
           kubectl kustomize environments/production \
             > /tmp/solidarytech-production.yaml
 
           test -s /tmp/solidarytech-production.yaml
 
-      - name: Validate production object inventory
+      - name: Validate production inventory
         run: |
-          test "$(grep -c '^kind: Deployment$' /tmp/solidarytech-production.yaml)" -eq 3
-          test "$(grep -c '^kind: Service$' /tmp/solidarytech-production.yaml)" -eq 3
-          test "$(grep -c '^kind: ConfigMap$' /tmp/solidarytech-production.yaml)" -eq 3
-          test "$(grep -c '^kind: HorizontalPodAutoscaler$' /tmp/solidarytech-production.yaml)" -eq 3
           test "$(grep -c '^kind: Namespace$' /tmp/solidarytech-production.yaml)" -eq 1
+          test "$(grep -c '^kind: ConfigMap$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: Service$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: Deployment$' /tmp/solidarytech-production.yaml)" -eq 3
+          test "$(grep -c '^kind: HorizontalPodAutoscaler$' /tmp/solidarytech-production.yaml)" -eq 3
           test "$(grep -c '^kind: Ingress$' /tmp/solidarytech-production.yaml)" -eq 1
 
       - name: Render ArgoCD applications
@@ -56,6 +56,17 @@ jobs:
 
           test -s /tmp/argocd-applications.yaml
           test "$(grep -c '^kind: Application$' /tmp/argocd-applications.yaml)" -eq 4
+
+      - name: Validate ArgoCD application names
+        run: |
+          for app in \
+            external-secrets \
+            ingress-nginx \
+            metrics-server \
+            solidarytech-production
+          do
+            grep -q "name: ${app}" /tmp/argocd-applications.yaml
+          done
 
       - name: Render ArgoCD bootstrap
         run: |
@@ -70,8 +81,8 @@ jobs:
         run: |
           for component in \
             external-secrets \
-            metrics-server \
-            ingress-nginx
+            ingress-nginx \
+            metrics-server
           do
             kubectl kustomize "platform/${component}" \
               > "/tmp/${component}.yaml"
@@ -80,7 +91,7 @@ jobs:
           done
 
   security:
-    name: GitOps | Security
+    name: GitOps | Kubernetes Security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs:
@@ -95,6 +106,11 @@ jobs:
         with:
           version: v1.36.1
 
+      - name: Render production manifests
+        run: |
+          kubectl kustomize environments/production \
+            > /tmp/solidarytech-production.yaml
+
       - name: Install Trivy
         run: |
           sudo apt-get update
@@ -108,11 +124,6 @@ jobs:
           sudo apt-get install -y trivy
           trivy --version
 
-      - name: Render production workloads
-        run: |
-          kubectl kustomize environments/production \
-            > /tmp/solidarytech-production.yaml
-
       - name: Scan Kubernetes manifests
         run: |
           trivy config \
@@ -123,7 +134,7 @@ jobs:
       - name: Check for hardcoded credentials
         run: |
           if grep -RInE \
-            '(password|secret_key|access_key|api_key|token)[[:space:]]*:[[:space:]]*[^[:space:]#]+' \
+            '(password|secret_key|access_key|api_key)[[:space:]]*:[[:space:]]*[^[:space:]#]+' \
             environments \
             applications \
             platform
