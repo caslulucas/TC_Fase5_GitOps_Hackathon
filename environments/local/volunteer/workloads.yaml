@@ -153,6 +153,17 @@ spec:
           envFrom:
             - configMapRef:
                 name: volunteer-local-config
+          env:
+          - name: OTEL_ENABLED
+            value: "true"
+          - name: OTEL_SERVICE_NAME
+            value: "volunteer-service"
+          - name: OTEL_ENVIRONMENT
+            value: "kind-local"
+          - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+            value: "http://otel-collector:4318/v1/traces"
+          - name: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
+            value: "http://otel-collector:4318/v1/logs"
           ports:
             - name: http
               containerPort: 8083
