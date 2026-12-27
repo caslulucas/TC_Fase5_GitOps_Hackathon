@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - donation-service.yaml
   - donation-dependencies.yaml
+  - otel-collector.yaml
 
 configMapGenerator:
   - name: donation-db-init
