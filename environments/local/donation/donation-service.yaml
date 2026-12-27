@@ -15,7 +15,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: donation-service
-          image: solidarytech/donation-service:kind-5e12f19
+          image: solidarytech/donation-service:kind-5c202db
           imagePullPolicy: Never
           ports:
             - name: http
