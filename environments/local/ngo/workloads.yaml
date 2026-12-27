@@ -107,6 +107,16 @@ spec:
                 secretKeyRef:
                   name: ngo-local-db
                   key: DATABASE_URL
+            - name: OTEL_ENABLED
+              value: "true"
+            - name: OTEL_SERVICE_NAME
+              value: "ngo-service"
+            - name: OTEL_ENVIRONMENT
+              value: "kind-local"
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: "http://otel-collector:4318/v1/traces"
+            - name: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
+              value: "http://otel-collector:4318/v1/logs"
           startupProbe:
             httpGet:
               path: /health/live
