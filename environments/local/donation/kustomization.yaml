@@ -5,6 +5,7 @@ resources:
   - donation-service.yaml
   - donation-dependencies.yaml
   - otel-collector.yaml
+  - prometheus.yaml
 
 configMapGenerator:
   - name: donation-db-init
