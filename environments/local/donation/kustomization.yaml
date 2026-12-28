@@ -6,6 +6,8 @@ resources:
   - donation-dependencies.yaml
   - otel-collector.yaml
   - prometheus.yaml
+  - loki.yaml
+  - grafana.yaml
 
 configMapGenerator:
   - name: donation-db-init
@@ -17,3 +19,6 @@ configMapGenerator:
   - name: donation-local-config
     envs:
       - donation-local.env
+  - name: loki-kind-config
+    files:
+      - config.yaml=loki-config.yaml

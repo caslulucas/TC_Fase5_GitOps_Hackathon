@@ -16,6 +16,8 @@ data:
         verbosity: normal
       prometheus:
         endpoint: 0.0.0.0:8889
+      otlphttp/loki:
+        endpoint: http://loki:3100/otlp
     service:
       pipelines:
         traces:
@@ -29,7 +31,7 @@ data:
         logs:
           receivers: [otlp]
           processors: [batch]
-          exporters: [debug]
+          exporters: [debug, otlphttp/loki]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -45,7 +47,7 @@ spec:
       labels:
         app: otel-collector
       annotations:
-        solidarytech.io/collector-config-revision: "prometheus-v1"
+        solidarytech.io/collector-config-revision: "loki-logs-v1"
     spec:
       automountServiceAccountToken: false
       containers:
