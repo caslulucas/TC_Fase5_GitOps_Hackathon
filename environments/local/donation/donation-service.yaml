@@ -11,6 +11,8 @@ spec:
     metadata:
       labels:
         app: donation-service
+      annotations:
+        solidarytech.io/rollout-test: "etapa-13-20261229"
     spec:
       automountServiceAccountToken: false
       containers:
